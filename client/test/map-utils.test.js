@@ -23,9 +23,27 @@ describe('map utilities', () => {
     });
 
     expect(css).toContain('cursor: none !important');
+    expect(css).toContain('#map');
     expect(css).toContain('.leaflet-interactive');
     expect(css).toContain('.leaflet-marker-icon');
     expect(css).toContain('.magic-marker-shell');
+    expect(css).not.toContain('url(/wand.png)');
+    expect(css).not.toContain('url(/hand.png)');
+  });
+
+  it('builds placement cursor css that forces crosshair over the whole map', () => {
+    const css = buildCursorStyleText(
+      {
+        default_cursor_url: '/wand.png',
+        pointer_cursor_url: '/hand.png'
+      },
+      { placementMode: true }
+    );
+
+    expect(css).toContain('#map');
+    expect(css).toContain('.leaflet-interactive');
+    expect(css).toContain('.magic-marker-shell');
+    expect(css).toContain('cursor: crosshair !important');
     expect(css).not.toContain('url(/wand.png)');
     expect(css).not.toContain('url(/hand.png)');
   });

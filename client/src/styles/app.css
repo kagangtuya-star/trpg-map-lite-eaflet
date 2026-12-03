@@ -986,7 +986,7 @@ button.ghost {
 }
 
 .magic-marker-shell {
-  position: relative;
+  position: absolute;
   display: block;
 }
 
@@ -1000,6 +1000,10 @@ button.ghost {
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22), 0 0 18px rgba(245, 158, 11, 0.84);
   transform: translate(-50%, -50%) scale(var(--marker-scale, 1));
   transform-origin: center center;
+}
+
+.leaflet-zoom-anim .magic-marker-shell .custom-magic-marker {
+  transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1);
 }
 
 .magic-marker-hit-area {

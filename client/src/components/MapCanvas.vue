@@ -31,7 +31,7 @@ let customCursorElement;
 let resizeObserver;
 let mapDraggingPausedForMarker = false;
 let markerRecords = new Map();
-const tooltipOffset = L.point(28, 0);
+const markerTooltipGap = 12;
 const markerClickMoveTolerance = 4;
 
 const cursorState = reactive({
@@ -203,6 +203,7 @@ function initMap() {
     logViewDebug('leaflet-resize');
   });
   map.on('zoom', syncMarkerScales);
+  map.on('zoomanim', syncMarkerScales);
   map.on('zoomend', syncMarkerScales);
 
   markerLayer = L.layerGroup().addTo(map);
@@ -339,10 +340,7 @@ function markerVisualSignature(item) {
 }
 
 function buildMarkerIcon(item) {
-  const { interactionWidth, interactionHeight } = markerRenderMetrics(item.icon_style, {
-    currentZoom: map?.getZoom?.() ?? nativeMaxZoom(),
-    nativeZoom: nativeMaxZoom()
-  });
+  const { interactionWidth, interactionHeight } = markerMetrics(item);
   const interactionSize = { width: interactionWidth, height: interactionHeight };
   return L.divIcon({
     className: 'magic-marker-shell',
@@ -362,7 +360,7 @@ function markerTooltipOptions(item) {
   return {
     permanent: hasPersistentTooltip(item),
     direction: 'right',
-    offset: tooltipOffset,
+    offset: markerTooltipOffset(item),
     className: 'magic-tooltip'
   };
 }
@@ -382,25 +380,34 @@ function hideHoverTooltip(record) {
   record.marker.setTooltipContent(markerTooltipHtml(record.item, false));
 }
 
-function markerScale(item) {
-  const { scale } = markerRenderMetrics(item.icon_style, {
-    currentZoom: map?.getZoom?.() ?? nativeMaxZoom(),
+function markerMetrics(item, currentZoom = map?.getZoom?.() ?? nativeMaxZoom()) {
+  return markerRenderMetrics(item.icon_style, {
+    currentZoom,
     nativeZoom: nativeMaxZoom()
   });
-  return scale;
 }
 
-function applyMarkerScale(record) {
+function markerTooltipOffset(item, currentZoom) {
+  const { artWidth, scale } = markerMetrics(item, currentZoom);
+  return L.point((artWidth * scale) / 2 + markerTooltipGap, 0);
+}
+
+function applyMarkerScale(record, currentZoom) {
   const element = record.marker.getElement();
   if (!element) return;
-  const scale = markerScale(record.item);
+  const { scale } = markerMetrics(record.item, currentZoom);
   Object.entries({ '--marker-scale': String(scale) }).forEach(([name, value]) => {
     element.style.setProperty(name, value);
   });
+  const tooltip = record.marker.getTooltip();
+  if (tooltip) {
+    L.setOptions(tooltip, { offset: markerTooltipOffset(record.item, currentZoom) });
+    tooltip.update();
+  }
 }
 
-function syncMarkerScales() {
-  markerRecords.forEach((record) => applyMarkerScale(record));
+function syncMarkerScales(event) {
+  markerRecords.forEach((record) => applyMarkerScale(record, event?.zoom));
 }
 
 function pauseMapDraggingForMarkerDrag() {

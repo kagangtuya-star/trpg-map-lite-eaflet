@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const source = readFileSync(fileURLToPath(new URL('../src/components/MapCanvas.vue', import.meta.url)), 'utf8');
+const source = readFileSync(fileURLToPath(new URL('../src/components/MapCanvas.vue', import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
 const stylesSource = readFileSync(fileURLToPath(new URL('../src/styles/app.css', import.meta.url)), 'utf8');
 
 describe('MapCanvas source contract', () => {
@@ -26,9 +26,15 @@ describe('MapCanvas source contract', () => {
     expect(source).toContain('map.invalidateSize');
   });
 
-  it('fits full campaign bounds in view mode instead of pinning native zoom', () => {
+  it('centers view mode on map midpoint with a viewport-filling initial zoom', () => {
     expect(source).toContain("props.mode === 'view'");
-    expect(source).toContain('map.fitBounds(bounds');
+    expect(source).toContain('function viewFitZoom');
+    expect(source).toContain('function viewFillZoom');
+    expect(source).toContain('function syncViewModeViewport');
+    expect(source).toContain('map.getBoundsZoom');
+    expect(source).toContain('const zoom = viewFillZoom()');
+    expect(source).toContain('map.setView(center, zoom');
+    expect(source).not.toContain('map.fitBounds(bounds');
   });
 
   it('emits marker drag updates for draggable markers in select mode', () => {
@@ -38,7 +44,7 @@ describe('MapCanvas source contract', () => {
     expect(source).toContain('draggable: record.draggable');
     expect(source).toContain("marker.on('dragstart'");
     expect(source).toContain("marker.on('dragend'");
-    expect(source).toContain('emitMarkerDragEnd(item, marker.getLatLng())');
+    expect(source).toContain('emitMarkerDragEnd(record.item, marker.getLatLng())');
   });
 
   it('renders marker-specific icon URLs instead of campaign cursor URLs', () => {
@@ -46,25 +52,31 @@ describe('MapCanvas source contract', () => {
     expect(source).not.toContain('iconHtml(props.campaign.default_cursor_url, item.icon_style)');
   });
 
-  it('uses the campaign default cursor for map movement and pointer cursor only over interactive targets', () => {
-    expect(source).toContain('function cursorUrlForKind(kind)');
-    expect(source).toContain("kind === 'pointer' ? props.campaign.pointer_cursor_url : props.campaign.default_cursor_url");
-    expect(source).toContain('cursorState.url = cursorUrlForKind(kind)');
-    expect(source).toContain('cursorState.url = cursorUrlForKind(cursorState.kind)');
-    expect(source).not.toContain('cursorState.url = props.campaign.pointer_cursor_url;');
+  it('renders custom cursor assets inside the Leaflet map container instead of relying on native cursor URL support', () => {
+    expect(source).toContain('applyDynamicCursors(props.campaign, {');
+    expect(source).toContain("placementMode: props.mode === 'edit' && props.activeTool === 'marker'");
+    expect(source).toContain('const cursorState = reactive(');
+    expect(source).toContain("mapContainer.addEventListener('pointermove', updateCustomCursor)");
+    expect(source).toContain("customCursorElement = document.createElement('img')");
+    expect(source).toContain("customCursorElement.className = 'map-custom-cursor'");
+    expect(source).toContain('mapContainer.appendChild(customCursorElement)');
+    expect(source).not.toContain('class="map-custom-cursor"');
+    expect(stylesSource).toContain('.map-custom-cursor');
   });
 
   it('keeps marker art from intercepting Leaflet drag gestures', () => {
     expect(source).toContain('magic-marker-hit-area');
     expect(stylesSource).toContain('.magic-marker-shell');
-    expect(stylesSource).toContain('position: relative');
+    const markerShellStyles = stylesSource.match(/^\.magic-marker-shell\s*\{([^}]+)\}/m)?.[1] || '';
+    expect(markerShellStyles).toContain('position: absolute');
+    expect(markerShellStyles).not.toContain('position: relative');
     expect(stylesSource).toContain('.magic-marker-hit-area');
     expect(stylesSource).toContain('.magic-marker-shell .custom-magic-marker');
     expect(stylesSource).toContain('pointer-events: none');
   });
 
   it('sizes marker hit targets from visible marker art while keeping a minimum touch target', () => {
-    expect(source).toContain('markerInteractionSize(item.icon_style)');
+    expect(source).toContain('markerMetrics(item)');
     expect(source).toContain('iconSize: [interactionSize.width, interactionSize.height]');
     expect(source).toContain('iconAnchor: [interactionSize.width / 2, interactionSize.height / 2]');
   });
@@ -113,13 +125,13 @@ describe('MapCanvas source contract', () => {
   });
 
   it('offsets marker tooltips away from marker art and supports hover-only descriptions', () => {
-    expect(source).toContain('tooltipOffset');
+    expect(source).toContain('markerTooltipOffset');
     expect(source).toContain('show_title');
     expect(source).toContain('show_description');
     expect(source).toContain('permanent: hasPersistentTooltip(item)');
-    expect(source).toContain('offset: tooltipOffset');
+    expect(source).toContain('offset: markerTooltipOffset(item)');
     expect(source).toContain('markerTooltipHtml(item, false)');
-    expect(source).toContain('markerTooltipHtml(item, true)');
+    expect(source).toContain('markerTooltipHtml(record.item, true)');
     expect(source).toContain("marker.on('mouseover'");
     expect(source).toContain('record.marker.unbindTooltip()');
     expect(source).toContain('record.marker.bindTooltip(markerTooltipHtml(item, false), markerTooltipOptions(item))');
